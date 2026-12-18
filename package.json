@@ -1,0 +1,14 @@
+{
+  "name": "circuit-english",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node serve.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "mongodb": "^7.10.1"
+  }
+}

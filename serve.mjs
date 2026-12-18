@@ -5,9 +5,11 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { MongoClient } from "mongodb";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const port = 5173;
+loadEnvFile();
+const port = Number(process.env.PORT) || 5173;
 const oxfordBase = "https://www.oxfordlearnersdictionaries.com/api/v1";
 const dictBase = "https://api.dictionaryapi.dev/api/v2/entries/en";
 const openDictBase = "https://api.opendictionary.dev/api/v2/entries/en";
@@ -33,6 +35,69 @@ for (const key of Object.keys(dictCache)) {
 const cmuDict = loadCmuDict();
 const commonWordRanks = loadCommonWordRanks();
 let dictionaryCodes = null;
+
+function loadEnvFile() {
+  try {
+    const text = fs.readFileSync(path.join(root, ".env"), "utf8");
+    for (const line of text.split(/\r?\n/)) {
+      const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+      if (!match || process.env[match[1]]) continue;
+      process.env[match[1]] = match[2].replace(/^["']|["']$/g, "");
+    }
+  } catch {
+    // Render provides environment variables directly.
+  }
+}
+
+let mongoClient = null;
+
+async function learnersCollection() {
+  const uri = process.env.MONGODB_URI;
+  if (!uri) return null;
+  if (!mongoClient) {
+    mongoClient = new MongoClient(uri);
+    await mongoClient.connect();
+  }
+  return mongoClient.db(process.env.MONGODB_DB || "circuit_english").collection("learners");
+}
+
+function learnerIdFrom(req) {
+  const id = String(req.headers["x-learner-id"] || "").trim();
+  return /^[a-zA-Z0-9-]{8,80}$/.test(id) ? id : "";
+}
+
+async function handleState(req, res) {
+  const learnerId = learnerIdFrom(req);
+  if (!learnerId) {
+    sendJson(res, 400, { message: "Missing learner id." });
+    return;
+  }
+  const collection = await learnersCollection();
+  if (!collection) {
+    sendJson(res, 503, { ready: false, message: "MongoDB is not connected." });
+    return;
+  }
+  if (req.method === "GET") {
+    const saved = await collection.findOne({ learnerId }, { projection: { _id: 0 } });
+    sendJson(res, 200, saved ? { found: true, ...saved } : { found: false });
+    return;
+  }
+  if (req.method === "PUT") {
+    const payload = JSON.parse(await readBody(req) || "{}");
+    const doc = {
+      learnerId,
+      progress: payload.progress && typeof payload.progress === "object" ? payload.progress : {},
+      words: Array.isArray(payload.words) ? payload.words : [],
+      oldWordIds: Array.isArray(payload.oldWordIds) ? payload.oldWordIds : [],
+      hiddenTopics: Array.isArray(payload.hiddenTopics) ? payload.hiddenTopics : [],
+      updatedAt: new Date().toISOString(),
+    };
+    await collection.updateOne({ learnerId }, { $set: doc }, { upsert: true });
+    sendJson(res, 200, { saved: true });
+    return;
+  }
+  sendJson(res, 405, { message: "Use GET or PUT to read or save learning data." });
+}
 
 function loadCache(filePath) {
   try {
@@ -1126,6 +1191,11 @@ function buildTemplateXlsx() {
 function serveStatic(req, res) {
   const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
   const safePath = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, "");
+  if (safePath.split(/[/\\]/).some((part) => part.startsWith(".") || part === "node_modules")) {
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Not found");
+    return;
+  }
   let filePath = path.join(root, safePath === path.sep ? "index.html" : safePath);
 
   if (!filePath.startsWith(root)) {
@@ -1195,9 +1265,22 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  if (url.pathname === "/api/state") {
+    handleState(req, res).catch((error) => {
+      sendJson(res, 500, { message: error.message || "Server error" });
+    });
+    return;
+  }
   serveStatic(req, res);
 });
 
-server.listen(port, "127.0.0.1", () => {
+server.listen(port, "0.0.0.0", () => {
   console.log(`Circuit English is running at http://127.0.0.1:${port}`);
+  for (const addresses of Object.values(os.networkInterfaces())) {
+    for (const address of addresses || []) {
+      if (address.family === "IPv4" && !address.internal) {
+        console.log(`Open from this network at http://${address.address}:${port}`);
+      }
+    }
+  }
 });

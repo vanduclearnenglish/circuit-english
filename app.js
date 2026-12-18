@@ -3,6 +3,7 @@ const STORE_KEY = "circuit-english-progress-v2";
 const IMPORT_KEY = "circuit-english-imported-v1";
 const HIDDEN_TOPICS_KEY = "circuit-english-hidden-topics-v1";
 const OLD_WORDS_KEY = "circuit-english-old-words-v1";
+const LEARNER_KEY = "circuit-english-learner-v1";
 const OLD_TOPIC = { id: "old", title: "Old", blurb: "Words moved out of the active folders" };
 const BUILTIN_TOPICS = DATA.topics.map((topic) => ({ ...topic }));
 const BUILTIN_WORDS = DATA.words.map((word) => ({ ...word }));
@@ -70,8 +71,45 @@ function loadProgress() {
 
 let progress = loadProgress();
 
+function learnerId() {
+  let id = localStorage.getItem(LEARNER_KEY);
+  if (!id) {
+    id = crypto.randomUUID();
+    localStorage.setItem(LEARNER_KEY, id);
+  }
+  return id;
+}
+
+let cloudReady = false;
+let cloudTimer = 0;
+
+function cloudState() {
+  return {
+    progress,
+    words: importedWords,
+    oldWordIds: [...oldWordIds],
+    hiddenTopics,
+  };
+}
+
+function queueCloudSave() {
+  if (!cloudReady) return;
+  clearTimeout(cloudTimer);
+  cloudTimer = setTimeout(() => {
+    fetch("/api/state", {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Learner-Id": learnerId(),
+      },
+      body: JSON.stringify(cloudState()),
+    }).catch(() => {});
+  }, 400);
+}
+
 function saveProgress() {
   localStorage.setItem(STORE_KEY, JSON.stringify(progress));
+  queueCloudSave();
 }
 
 function touchStudy() {
@@ -225,6 +263,7 @@ let importedWords = loadImportedStore();
 
 function saveImportedWords() {
   localStorage.setItem(IMPORT_KEY, JSON.stringify({ words: importedWords }));
+  queueCloudSave();
 }
 
 function slugTopic(value) {
@@ -277,6 +316,7 @@ let oldWordIds = loadOldWords();
 
 function saveOldWords() {
   localStorage.setItem(OLD_WORDS_KEY, JSON.stringify([...oldWordIds]));
+  queueCloudSave();
 }
 
 function placedWord(word) {
@@ -314,6 +354,40 @@ let hiddenTopics = loadHiddenTopics();
 
 function saveHiddenTopics() {
   localStorage.setItem(HIDDEN_TOPICS_KEY, JSON.stringify(hiddenTopics));
+  queueCloudSave();
+}
+
+async function loadCloudState() {
+  try {
+    const res = await fetch("/api/state", { headers: { "X-Learner-Id": learnerId() } });
+    if (!res.ok) return;
+    const data = await res.json();
+    cloudReady = true;
+    if (!data.found) {
+      queueCloudSave();
+      return;
+    }
+    if (data.progress && typeof data.progress === "object") {
+      progress = { ...defaultProgress(), ...data.progress };
+      localStorage.setItem(STORE_KEY, JSON.stringify(progress));
+    }
+    if (Array.isArray(data.words)) {
+      importedWords = data.words;
+      localStorage.setItem(IMPORT_KEY, JSON.stringify({ words: importedWords }));
+    }
+    if (Array.isArray(data.oldWordIds)) {
+      oldWordIds = new Set(data.oldWordIds.filter(Boolean));
+      localStorage.setItem(OLD_WORDS_KEY, JSON.stringify([...oldWordIds]));
+    }
+    if (Array.isArray(data.hiddenTopics)) {
+      hiddenTopics = data.hiddenTopics.filter(Boolean);
+      localStorage.setItem(HIDDEN_TOPICS_KEY, JSON.stringify(hiddenTopics));
+    }
+    syncVocabulary();
+    render();
+  } catch {
+    cloudReady = false;
+  }
 }
 
 function syncVocabulary() {
@@ -1593,3 +1667,4 @@ window.addEventListener("hashchange", () => {
 if (!location.hash) location.hash = "#/home";
 render();
 loadPronunciations();
+loadCloudState();

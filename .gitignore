@@ -2,5 +2,7 @@ _*.pdf
 _*.mjs
 dict-cache.json
 oxford-cache.json
+node_modules
+.env
 .DS_Store
 Thumbs.db
