@@ -1,0 +1,6 @@
+_*.pdf
+_*.mjs
+dict-cache.json
+oxford-cache.json
+.DS_Store
+Thumbs.db
