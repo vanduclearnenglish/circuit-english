@@ -560,16 +560,38 @@ function pdfFolder(filename) {
   return { id, title, blurb: "Words collected from a PDF" };
 }
 
-export async function addSingleWord({ en, meaning, topicName, example, ipa }) {
+export async function refreshCloudBeforeImport() {
   await waitForCloudLoad();
-  const cleanEn = String(en || "").trim();
+  try {
+    const data = await fetchCloudState(getLearnerId());
+    store.cloud.ready = true;
+    if (data.found) {
+      applyHydratedState(data);
+      store.cloud.status = "synced";
+      store.cloud.lastSavedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+  } catch {
+    // Keep current in-memory list if DB check temporarily fails
+  }
+}
+
+function normalizedWordKey(value) {
+  return String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+export async function addSingleWord({ en, meaning, topicName, example, ipa }) {
+  await refreshCloudBeforeImport();
+  const cleanEn = String(en || "").trim().replace(/\s+/g, " ");
   const cleanMeaning = String(meaning || "").trim();
   if (!cleanEn || !cleanMeaning) throw new Error("Please enter both the English word and its meaning.");
 
-  const dup = store.importedWords.find(
-    (w) => w.en.toLowerCase() === cleanEn.toLowerCase() && !store.oldWordIds.has(w.id)
-  );
-  if (dup) throw new Error(`"${cleanEn}" is already in your vocabulary.`);
+  const targetKey = normalizedWordKey(cleanEn);
+  const dup = store.importedWords.find((w) => normalizedWordKey(w.en) === targetKey);
+  if (dup) {
+    const inOld = store.oldWordIds.has(dup.id);
+    const folderLabel = inOld ? "Old" : dup.topicTitle || dup.topic;
+    throw new Error(`"${cleanEn}" already exists in MongoDB (folder: ${folderLabel}).`);
+  }
 
   const topic = resolveTopic(topicName || "My Vocabulary");
   const newWord = {
@@ -692,19 +714,21 @@ export function resetProgressOnly() {
 }
 
 async function commitImportedRows(rows, notesFor, folder, uploadMeta = null) {
-  const existing = new Set(DATA.words.map((w) => w.en.toLowerCase()));
+  // Check duplicates against ALL words in MongoDB (active + archived/Old + hidden)
+  const existing = new Set(store.importedWords.map((w) => normalizedWordKey(w.en)).filter(Boolean));
   const added = [];
   let skipped = 0;
   let duplicates = 0;
 
   rows.forEach((row, index) => {
-    const en = String(row.en || "").trim();
+    const en = String(row.en || "").trim().replace(/\s+/g, " ");
     const meaning = String(row.meaning || "").trim();
-    if (!en || !meaning) {
+    const key = normalizedWordKey(en);
+    if (!key || !meaning) {
       skipped += 1;
       return;
     }
-    if (existing.has(en.toLowerCase())) {
+    if (existing.has(key)) {
       duplicates += 1;
       return;
     }
@@ -721,7 +745,7 @@ async function commitImportedRows(rows, notesFor, folder, uploadMeta = null) {
       example: String(row.example || "").trim(),
       imported: true,
     });
-    existing.add(en.toLowerCase());
+    existing.add(key);
   });
 
   if (!added.length) {
@@ -848,7 +872,7 @@ export async function importSpreadsheetFile(file) {
   };
   requestRender();
   try {
-    await waitForCloudLoad();
+    await refreshCloudBeforeImport();
     const payload = await uploadSpreadsheet(file);
     const skippedRows = Number(payload.skipped || 0);
     await commitImportedRows(
@@ -898,7 +922,7 @@ export async function importPdfFile(file) {
   };
   requestRender();
   try {
-    await waitForCloudLoad();
+    await refreshCloudBeforeImport();
     let text = await extractPdfText(file);
     if (!text) {
       store.ui.importStatus = "Scanned PDF detected — running OCR...";

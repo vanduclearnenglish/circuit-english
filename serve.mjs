@@ -200,6 +200,47 @@ async function handleUploads(req, res, url) {
   sendJson(res, 405, { message: "Use GET or POST for upload history." });
 }
 
+function normalizeWordKey(value) {
+  return String(value || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+function wordRichnessScore(word, progressWords) {
+  let score = 0;
+  if (word?.ipa) score += 2;
+  if (word?.vi) score += 2;
+  if (word?.meaning) score += 1;
+  if (word?.example) score += 1;
+  const prog = progressWords?.[word?.id];
+  if (prog) score += (prog.mastery || 0) * 3 + Math.min(prog.seen || 0, 5);
+  return score;
+}
+
+function deduplicateWords(words, progressWords = {}) {
+  const seen = new Map();
+  const order = [];
+  let removed = 0;
+  for (const raw of Array.isArray(words) ? words : []) {
+    if (!raw || typeof raw !== "object") continue;
+    const key = normalizeWordKey(raw.en);
+    if (!key) continue;
+    const cleaned = { ...raw, en: String(raw.en || "").trim().replace(/\s+/g, " ") };
+    if (!seen.has(key)) {
+      seen.set(key, cleaned);
+      order.push(key);
+    } else {
+      removed += 1;
+      const existing = seen.get(key);
+      if (wordRichnessScore(cleaned, progressWords) > wordRichnessScore(existing, progressWords)) {
+        seen.set(key, cleaned);
+      }
+    }
+  }
+  return { words: order.map((k) => seen.get(k)), removed };
+}
+
 async function handleState(req, res, url) {
   const learnerId = learnerIdFrom(req, url);
   const collection = await learnersCollection();
@@ -209,6 +250,17 @@ async function handleState(req, res, url) {
   }
   if (req.method === "GET") {
     const saved = await ensureDefaultLearnerSeeded(collection, learnerId);
+    if (saved && Array.isArray(saved.words)) {
+      const { words: cleanWords, removed } = deduplicateWords(saved.words, saved.progress?.words);
+      if (removed > 0) {
+        saved.words = cleanWords;
+        saved.updatedAt = new Date().toISOString();
+        await collection.updateOne(
+          { learnerId },
+          { $set: { words: cleanWords, updatedAt: saved.updatedAt } }
+        );
+      }
+    }
     const uploads = await uploadsCollection();
     const recentUploads = uploads
       ? await uploads
@@ -229,12 +281,21 @@ async function handleState(req, res, url) {
   if (req.method === "PUT") {
     const raw = await readBodyBuffer(req, 15_000_000).then((b) => b.toString("utf8"));
     const payload = JSON.parse(raw || "{}");
+    const progress = payload.progress && typeof payload.progress === "object" ? payload.progress : {};
+    const { words: cleanWords, removed } = deduplicateWords(
+      Array.isArray(payload.words) ? payload.words : [],
+      progress.words
+    );
+    const validIds = new Set(cleanWords.map((w) => w.id));
+    const oldWordIds = Array.isArray(payload.oldWordIds)
+      ? [...new Set(payload.oldWordIds.filter((id) => validIds.has(id)))]
+      : [];
     const doc = {
       learnerId,
-      progress: payload.progress && typeof payload.progress === "object" ? payload.progress : {},
-      words: Array.isArray(payload.words) ? payload.words : [],
-      oldWordIds: Array.isArray(payload.oldWordIds) ? payload.oldWordIds : [],
-      hiddenTopics: Array.isArray(payload.hiddenTopics) ? payload.hiddenTopics : [],
+      progress,
+      words: cleanWords,
+      oldWordIds,
+      hiddenTopics: Array.isArray(payload.hiddenTopics) ? [...new Set(payload.hiddenTopics.filter(Boolean))] : [],
       updatedAt: new Date().toISOString(),
     };
     await collection.updateOne({ learnerId }, { $set: doc }, { upsert: true });
@@ -242,6 +303,7 @@ async function handleState(req, res, url) {
       saved: true,
       learnerId,
       wordsCount: doc.words.length,
+      duplicatesRemoved: removed,
       updatedAt: doc.updatedAt,
     });
     return;
