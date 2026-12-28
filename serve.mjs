@@ -15,6 +15,7 @@ const dictBase = "https://api.dictionaryapi.dev/api/v2/entries/en";
 const openDictBase = "https://api.opendictionary.dev/api/v2/entries/en";
 const cachePath = path.join(root, "oxford-cache.json");
 const dictCachePath = path.join(root, "dict-cache.json");
+const translateCachePath = path.join(root, "translate-cache.json");
 const cmuPath = path.join(root, "cmudict.dict");
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -24,10 +25,14 @@ const types = {
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".woff2": "font/woff2",
 };
 
 const memoryCache = loadCache(cachePath);
 const dictCache = loadCache(dictCachePath);
+const translateCache = loadCache(translateCachePath);
 for (const key of Object.keys(dictCache)) {
   const item = dictCache[key];
   if (!item?.found || !item.ipa) delete dictCache[key];
@@ -49,41 +54,181 @@ function loadEnvFile() {
   }
 }
 
+const DEFAULT_LEARNER_ID = "vanduc-main";
 let mongoClient = null;
+let mongoConnectPromise = null;
 
-async function learnersCollection() {
+async function getMongoDb() {
   const uri = process.env.MONGODB_URI;
   if (!uri) return null;
-  if (!mongoClient) {
-    mongoClient = new MongoClient(uri);
-    await mongoClient.connect();
+  if (mongoClient) {
+    return mongoClient.db(process.env.MONGODB_DB || "circuit_english");
   }
-  return mongoClient.db(process.env.MONGODB_DB || "circuit_english").collection("learners");
+  if (!mongoConnectPromise) {
+    const client = new MongoClient(uri, {
+      serverSelectionTimeoutMS: 12000,
+      maxPoolSize: 10,
+    });
+    mongoConnectPromise = client
+      .connect()
+      .then(() => {
+        mongoClient = client;
+        client.on("close", () => {
+          if (mongoClient === client) {
+            mongoClient = null;
+            mongoConnectPromise = null;
+          }
+        });
+        return client;
+      })
+      .catch(async (error) => {
+        mongoConnectPromise = null;
+        await client.close().catch(() => {});
+        throw error;
+      });
+  }
+  const client = await mongoConnectPromise;
+  return client.db(process.env.MONGODB_DB || "circuit_english");
 }
 
-function learnerIdFrom(req) {
-  const id = String(req.headers["x-learner-id"] || "").trim();
-  return /^[a-zA-Z0-9-]{8,80}$/.test(id) ? id : "";
+async function learnersCollection() {
+  const db = await getMongoDb();
+  return db ? db.collection("learners") : null;
 }
 
-async function handleState(req, res) {
-  const learnerId = learnerIdFrom(req);
-  if (!learnerId) {
-    sendJson(res, 400, { message: "Missing learner id." });
+async function uploadsCollection() {
+  const db = await getMongoDb();
+  return db ? db.collection("uploads") : null;
+}
+
+function learnerIdFrom(req, url) {
+  const raw = String(
+    req.headers["x-learner-id"] || url?.searchParams?.get("learner") || DEFAULT_LEARNER_ID
+  ).trim();
+  return /^[a-zA-Z0-9_-]{3,80}$/.test(raw) ? raw : DEFAULT_LEARNER_ID;
+}
+
+async function ensureDefaultLearnerSeeded(collection, learnerId) {
+  let saved = await collection.findOne({ learnerId }, { projection: { _id: 0 } });
+  if (saved || learnerId !== DEFAULT_LEARNER_ID) return saved;
+
+  // One-time non-destructive migration: copy richest existing learner doc into vanduc-main
+  const candidates = await collection
+    .find({}, { projection: { _id: 0 } })
+    .toArray();
+  const richest = candidates
+    .filter((doc) => Array.isArray(doc.words) && doc.words.length > 0)
+    .sort((a, b) => (b.words?.length || 0) - (a.words?.length || 0))[0];
+
+  if (!richest) return null;
+
+  const seeded = {
+    learnerId: DEFAULT_LEARNER_ID,
+    progress: richest.progress || {},
+    words: richest.words || [],
+    oldWordIds: richest.oldWordIds || [],
+    hiddenTopics: richest.hiddenTopics || [],
+    migratedFrom: richest.learnerId,
+    updatedAt: new Date().toISOString(),
+  };
+  await collection.updateOne(
+    { learnerId: DEFAULT_LEARNER_ID },
+    { $setOnInsert: seeded },
+    { upsert: true }
+  );
+  saved = await collection.findOne({ learnerId: DEFAULT_LEARNER_ID }, { projection: { _id: 0 } });
+  return saved;
+}
+
+async function handleDbStatus(req, res, url) {
+  const learnerId = learnerIdFrom(req, url);
+  const db = await getMongoDb();
+  if (!db) {
+    sendJson(res, 503, { connected: false, message: "MONGODB_URI is not configured." });
     return;
   }
+  await db.command({ ping: 1 });
+  const learners = db.collection("learners");
+  const uploads = db.collection("uploads");
+  const doc = await ensureDefaultLearnerSeeded(learners, learnerId);
+  const uploadsCount = await uploads.countDocuments({ learnerId });
+  sendJson(res, 200, {
+    connected: true,
+    db: db.databaseName,
+    learnerId,
+    wordsCount: Array.isArray(doc?.words) ? doc.words.length : 0,
+    uploadsCount,
+    updatedAt: doc?.updatedAt || null,
+  });
+}
+
+async function handleUploads(req, res, url) {
+  const learnerId = learnerIdFrom(req, url);
+  const uploads = await uploadsCollection();
+  if (!uploads) {
+    sendJson(res, 503, { ready: false, message: "MongoDB is not connected." });
+    return;
+  }
+  if (req.method === "GET") {
+    const items = await uploads
+      .find({ learnerId }, { projection: { _id: 0 } })
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .toArray();
+    sendJson(res, 200, { items });
+    return;
+  }
+  if (req.method === "POST") {
+    const payload = JSON.parse((await readBody(req)) || "{}");
+    const record = {
+      id: `upl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      learnerId,
+      filename: String(payload.filename || "upload").slice(0, 200),
+      kind: payload.kind === "pdf" ? "pdf" : "excel",
+      folderTitle: String(payload.folderTitle || "").slice(0, 120),
+      added: Number(payload.added || 0),
+      skipped: Number(payload.skipped || 0),
+      duplicates: Number(payload.duplicates || 0),
+      totalWords: Number(payload.totalWords || 0),
+      createdAt: new Date().toISOString(),
+    };
+    await uploads.insertOne(record);
+    const { _id, ...clean } = record;
+    sendJson(res, 201, { saved: true, upload: clean });
+    return;
+  }
+  sendJson(res, 405, { message: "Use GET or POST for upload history." });
+}
+
+async function handleState(req, res, url) {
+  const learnerId = learnerIdFrom(req, url);
   const collection = await learnersCollection();
   if (!collection) {
     sendJson(res, 503, { ready: false, message: "MongoDB is not connected." });
     return;
   }
   if (req.method === "GET") {
-    const saved = await collection.findOne({ learnerId }, { projection: { _id: 0 } });
-    sendJson(res, 200, saved ? { found: true, ...saved } : { found: false });
+    const saved = await ensureDefaultLearnerSeeded(collection, learnerId);
+    const uploads = await uploadsCollection();
+    const recentUploads = uploads
+      ? await uploads
+          .find({ learnerId }, { projection: { _id: 0 } })
+          .sort({ createdAt: -1 })
+          .limit(20)
+          .toArray()
+      : [];
+    sendJson(
+      res,
+      200,
+      saved
+        ? { found: true, ...saved, uploads: recentUploads }
+        : { found: false, learnerId, uploads: recentUploads }
+    );
     return;
   }
   if (req.method === "PUT") {
-    const payload = JSON.parse(await readBody(req) || "{}");
+    const raw = await readBodyBuffer(req, 15_000_000).then((b) => b.toString("utf8"));
+    const payload = JSON.parse(raw || "{}");
     const doc = {
       learnerId,
       progress: payload.progress && typeof payload.progress === "object" ? payload.progress : {},
@@ -93,7 +238,12 @@ async function handleState(req, res) {
       updatedAt: new Date().toISOString(),
     };
     await collection.updateOne({ learnerId }, { $set: doc }, { upsert: true });
-    sendJson(res, 200, { saved: true });
+    sendJson(res, 200, {
+      saved: true,
+      learnerId,
+      wordsCount: doc.words.length,
+      updatedAt: doc.updatedAt,
+    });
     return;
   }
   sendJson(res, 405, { message: "Use GET or PUT to read or save learning data." });
@@ -157,11 +307,27 @@ function loadCmuDict() {
 }
 
 function saveCache() {
-  fs.writeFileSync(cachePath, JSON.stringify(memoryCache, null, 2));
+  try {
+    fs.writeFileSync(cachePath, JSON.stringify(memoryCache, null, 2));
+  } catch {
+    // Vercel cannot persist cache files between requests.
+  }
 }
 
 function saveDictCache() {
-  fs.writeFileSync(dictCachePath, JSON.stringify(dictCache, null, 2));
+  try {
+    fs.writeFileSync(dictCachePath, JSON.stringify(dictCache, null, 2));
+  } catch {
+    // Vercel cannot persist cache files between requests.
+  }
+}
+
+function saveTranslateCache() {
+  try {
+    fs.writeFileSync(translateCachePath, JSON.stringify(translateCache, null, 2));
+  } catch {
+    // Vercel cannot persist cache files between requests.
+  }
 }
 
 function readAccessKey() {
@@ -187,6 +353,17 @@ function readBody(req) {
 }
 
 function readBodyBuffer(req, limit = 3_000_000) {
+  if (req.body !== undefined && req.body !== null) {
+    let buf;
+    if (Buffer.isBuffer(req.body)) buf = req.body;
+    else if (typeof req.body === "string") buf = Buffer.from(req.body, "utf8");
+    else if (req.body instanceof Uint8Array) buf = Buffer.from(req.body);
+    else buf = Buffer.from(JSON.stringify(req.body), "utf8");
+    if (buf.length > limit) {
+      return Promise.reject(Object.assign(new Error("File is too large."), { status: 413 }));
+    }
+    return Promise.resolve(buf);
+  }
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
@@ -440,7 +617,49 @@ function dictionaryDefinition(entry) {
   return "";
 }
 
-async function translateToVietnamese(text) {
+function usableTranslation(source, translated) {
+  const text = String(translated || "").trim();
+  if (!text || text.toLowerCase() === String(source || "").trim().toLowerCase()) return "";
+  if (/mymemory warning|query length/i.test(text)) return "";
+  return hasVietnamese(text) ? text : "";
+}
+
+function googleBatchUrl(host, client, texts) {
+  const query = texts.map((text) => `q=${encodeURIComponent(text)}`).join("&");
+  return `https://${host}/translate_a/t?client=${client}&sl=en&tl=vi&${query}`;
+}
+
+function parseGoogleBatch(payload, count) {
+  if (!Array.isArray(payload)) return [];
+  if (payload.length === count && payload.every((item) => typeof item === "string" || Array.isArray(item))) {
+    return payload.map((item) => Array.isArray(item) ? String(item[0] || "").trim() : String(item || "").trim());
+  }
+  if (count === 1 && typeof payload[0] === "string") return [payload[0].trim()];
+  return [];
+}
+
+async function googleTranslateBatch(texts) {
+  const attempts = [
+    googleBatchUrl("translate.googleapis.com", "gtx", texts),
+    googleBatchUrl("clients5.google.com", "dict-chrome-ex", texts),
+  ];
+  for (const url of attempts) {
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0" },
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!res.ok) continue;
+      const parsed = parseGoogleBatch(await res.json(), texts.length);
+      if (parsed.length === texts.length) return parsed;
+    } catch {
+      // Try the next translation endpoint.
+    }
+  }
+  return [];
+}
+
+async function translateWithMyMemory(text) {
   try {
     const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en|vi`, {
       headers: { Accept: "application/json", "User-Agent": "CircuitEnglish/1.0" },
@@ -448,26 +667,65 @@ async function translateToVietnamese(text) {
     });
     if (!res.ok) return "";
     const payload = await res.json();
-    const translated = String(payload?.responseData?.translatedText || "").trim();
-    if (!translated || translated.toLowerCase() === String(text).toLowerCase()) return "";
-    if (/mymemory warning|query length/i.test(translated)) return "";
-    return translated;
+    return usableTranslation(text, payload?.responseData?.translatedText);
   } catch {
     return "";
   }
 }
 
+async function translateTexts(texts) {
+  const unique = [...new Set(texts.map((text) => String(text || "").trim()).filter(Boolean))];
+  const found = {};
+  const missing = [];
+  unique.forEach((text) => {
+    const cached = usableTranslation(text, translateCache[text.toLowerCase()]);
+    if (cached) found[text] = cached;
+    else missing.push(text);
+  });
+  for (let index = 0; index < missing.length; index += 20) {
+    const batch = missing.slice(index, index + 20);
+    const translated = await googleTranslateBatch(batch);
+    batch.forEach((text, offset) => {
+      const vi = usableTranslation(text, translated[offset]);
+      if (!vi) return;
+      found[text] = vi;
+      translateCache[text.toLowerCase()] = vi;
+    });
+  }
+  for (const text of missing) {
+    if (found[text]) continue;
+    const vi = await translateWithMyMemory(text);
+    if (!vi) continue;
+    found[text] = vi;
+    translateCache[text.toLowerCase()] = vi;
+  }
+  if (missing.length) saveTranslateCache();
+  return found;
+}
+
+async function translateToVietnamese(text) {
+  const source = String(text || "").trim();
+  if (!source) return "";
+  const found = await translateTexts([source]);
+  return found[source] || "";
+}
+
 async function meaningForTerm(term) {
   const translatedWord = await translateToVietnamese(term);
-  if (hasVietnamese(translatedWord)) return translatedWord;
+  if (translatedWord) return translatedWord;
   const entry = await fetchDictionaryEntry(dictBase, term) || await fetchDictionaryEntry(openDictBase, term);
   const definition = dictionaryDefinition(entry);
-  if (definition) {
-    const translatedDefinition = await translateToVietnamese(definition.slice(0, 180));
-    if (hasVietnamese(translatedDefinition)) return translatedDefinition;
-    return definition;
+  if (!definition) return "";
+  return translateToVietnamese(definition.slice(0, 180));
+}
+
+async function fillMissingMeanings(words) {
+  const pending = words.filter((word) => !hasVietnamese(word.meaning));
+  const translated = await translateTexts(pending.map((word) => word.en));
+  for (const word of pending) {
+    word.meaning = translated[word.en] || await meaningForTerm(word.en);
   }
-  return "";
+  return words;
 }
 
 async function mapPool(items, limit, worker) {
@@ -506,13 +764,10 @@ async function wordsFromPdfText(text, knownWords) {
     known.add(key);
     candidates.push({ en, meaning: item.meaning || "" });
   }
-  const resolved = await mapPool(candidates, 4, async (item) => ({
-    en: item.en,
-    meaning: item.meaning || await meaningForTerm(item.en),
-  }));
+  const resolved = await fillMissingMeanings(candidates.map((item) => ({ en: item.en, meaning: item.meaning || "" })));
   const words = [];
   resolved.forEach((item) => {
-    if (!item.meaning) {
+    if (!hasVietnamese(item.meaning)) {
       skipped += 1;
       return;
     }
@@ -559,6 +814,10 @@ async function handlePdfOcr(req, res) {
     sendJson(res, 405, { message: "Use POST to read a scanned PDF." });
     return;
   }
+  if (process.platform !== "win32") {
+    sendJson(res, 400, { message: "Scanned PDFs can be read on the Windows app. Upload a PDF that already contains text." });
+    return;
+  }
   const tempPath = path.join(os.tmpdir(), `circuit-ocr-${Date.now()}.pdf`);
   try {
     const buffer = await readBodyBuffer(req, 40_000_000);
@@ -577,6 +836,25 @@ async function handlePdfOcr(req, res) {
     sendJson(res, error.status || 400, { message: error.message || "The scanned PDF could not be read." });
   } finally {
     fs.rmSync(tempPath, { force: true });
+  }
+}
+
+async function handleMeanings(req, res) {
+  if (req.method !== "POST") {
+    sendJson(res, 405, { message: "Use POST to translate vocabulary." });
+    return;
+  }
+  try {
+    const body = JSON.parse((await readBody(req)) || "{}");
+    const words = asArray(body.words).map((word) => String(word || "").trim()).filter(Boolean).slice(0, 80);
+    const translated = await translateTexts(words);
+    const items = {};
+    for (const word of words) {
+      items[word.toLowerCase()] = translated[word] || await meaningForTerm(word);
+    }
+    sendJson(res, 200, { items });
+  } catch (error) {
+    sendJson(res, 400, { message: error.message || "Meanings could not be translated." });
   }
 }
 
@@ -1191,7 +1469,25 @@ function buildTemplateXlsx() {
 function serveStatic(req, res) {
   const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
   const safePath = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, "");
-  if (safePath.split(/[/\\]/).some((part) => part.startsWith(".") || part === "node_modules")) {
+  const blockedFiles = new Set([
+    "serve.mjs",
+    "package.json",
+    "package-lock.json",
+    "cmudict.dict",
+    "common-words.txt",
+    "dict-cache.json",
+    "oxford-cache.json",
+    "translate-cache.json",
+    "ocr-pdf.ps1",
+    "render.yaml",
+    "vercel.json",
+    "start.bat",
+  ]);
+  const parts = safePath.split(/[/\\]/).filter(Boolean);
+  if (
+    parts.some((part) => part.startsWith(".") || part === "node_modules" || part === "api") ||
+    (parts.length === 1 && blockedFiles.has(parts[0]))
+  ) {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("Not found");
     return;
@@ -1217,70 +1513,93 @@ function serveStatic(req, res) {
       }
 
       const ext = path.extname(filePath);
-      res.writeHead(200, { "Content-Type": types[ext] || "application/octet-stream" });
+      res.writeHead(200, {
+        "Content-Type": types[ext] || "application/octet-stream",
+        "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=300",
+      });
       res.end(data);
     });
   });
 }
 
-const server = http.createServer((req, res) => {
-  const url = new URL(req.url || "/", `http://127.0.0.1:${port}`);
-  if (url.pathname.startsWith("/api/oxford/")) {
-    handleOxford(req, res, url).catch((error) => {
-      sendJson(res, 500, { message: error.message || "Server error" });
-    });
-    return;
+function formatMongoError(error) {
+  const msg = String(error?.message || error || "MongoDB connection failed");
+  if (/alert number 80|tlsv1 alert internal error|IP that isn't whitelisted/i.test(msg)) {
+    return "MongoDB Atlas đang chặn IP của Vercel (SSL alert 80). Vào MongoDB Atlas -> Security -> Network Access -> Add IP Address -> Allow Access From Anywhere (0.0.0.0/0).";
   }
-  if (url.pathname.startsWith("/api/dict/")) {
-    handleDictionary(req, res, url).catch((error) => {
-      sendJson(res, 500, { message: error.message || "Server error" });
-    });
-    return;
+  if (/bad auth|authentication failed/i.test(msg)) {
+    return "Sai mật khẩu hoặc username MongoDB (MONGODB_URI trên Vercel).";
   }
-  if (url.pathname === "/api/vocab/template") {
-    const file = buildTemplateXlsx();
-    res.writeHead(200, {
-      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": "attachment; filename=\"vocabulary-template.xlsx\"",
-      "Cache-Control": "no-store",
-    });
-    res.end(file);
-    return;
-  }
-  if (url.pathname === "/api/vocab/import") {
-    handleImport(req, res).catch((error) => {
-      sendJson(res, 500, { message: error.message || "Server error" });
-    });
-    return;
-  }
-  if (url.pathname === "/api/vocab/pdf") {
-    handlePdfScan(req, res).catch((error) => {
-      sendJson(res, 500, { message: error.message || "Server error" });
-    });
-    return;
-  }
-  if (url.pathname === "/api/vocab/pdf-ocr") {
-    handlePdfOcr(req, res).catch((error) => {
-      sendJson(res, 500, { message: error.message || "Server error" });
-    });
-    return;
-  }
-  if (url.pathname === "/api/state") {
-    handleState(req, res).catch((error) => {
-      sendJson(res, 500, { message: error.message || "Server error" });
-    });
-    return;
-  }
-  serveStatic(req, res);
-});
+  return msg;
+}
 
-server.listen(port, "0.0.0.0", () => {
-  console.log(`Circuit English is running at http://127.0.0.1:${port}`);
-  for (const addresses of Object.values(os.networkInterfaces())) {
-    for (const address of addresses || []) {
-      if (address.family === "IPv4" && !address.internal) {
-        console.log(`Open from this network at http://${address.address}:${port}`);
-      }
+export async function handleRequest(req, res) {
+  const url = new URL(req.url || "/", `http://127.0.0.1:${port}`);
+  try {
+    if (url.pathname.startsWith("/api/oxford/")) {
+      await handleOxford(req, res, url);
+      return;
+    }
+    if (url.pathname.startsWith("/api/dict/")) {
+      await handleDictionary(req, res, url);
+      return;
+    }
+    if (url.pathname === "/api/vocab/template") {
+      const file = buildTemplateXlsx();
+      res.writeHead(200, {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": "attachment; filename=\"vocabulary-template.xlsx\"",
+        "Cache-Control": "no-store",
+      });
+      res.end(file);
+      return;
+    }
+    if (url.pathname === "/api/vocab/import") {
+      await handleImport(req, res);
+      return;
+    }
+    if (url.pathname === "/api/vocab/meanings") {
+      await handleMeanings(req, res);
+      return;
+    }
+    if (url.pathname === "/api/vocab/pdf") {
+      await handlePdfScan(req, res);
+      return;
+    }
+    if (url.pathname === "/api/vocab/pdf-ocr") {
+      await handlePdfOcr(req, res);
+      return;
+    }
+    if (url.pathname === "/api/state") {
+      await handleState(req, res, url);
+      return;
+    }
+    if (url.pathname === "/api/uploads") {
+      await handleUploads(req, res, url);
+      return;
+    }
+    if (url.pathname === "/api/db/status") {
+      await handleDbStatus(req, res, url);
+      return;
+    }
+    serveStatic(req, res);
+  } catch (error) {
+    if (!res.headersSent) {
+      sendJson(res, error?.status || 500, { message: formatMongoError(error) });
     }
   }
-});
+}
+
+const startedDirectly = process.argv[1] && path.basename(process.argv[1]) === "serve.mjs";
+if (startedDirectly) {
+  http.createServer(handleRequest).listen(port, "0.0.0.0", () => {
+    console.log(`Circuit English is running at http://127.0.0.1:${port}`);
+    for (const addresses of Object.values(os.networkInterfaces())) {
+      for (const address of addresses || []) {
+        if (address.family === "IPv4" && !address.internal) {
+          console.log(`Open from this network at http://${address.address}:${port}`);
+        }
+      }
+    }
+  });
+}

@@ -1,0 +1,11 @@
+{
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/api" }
+  ],
+  "functions": {
+    "api/index.mjs": {
+      "maxDuration": 300,
+      "includeFiles": "{cmudict.dict,common-words.txt,serve.mjs,ocr-pdf.ps1}"
+    }
+  }
+}

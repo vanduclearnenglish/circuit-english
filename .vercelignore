@@ -1,0 +1,10 @@
+.env
+.env.local
+node_modules
+.git
+dict-cache.json
+oxford-cache.json
+translate-cache.json
+_*.pdf
+_*.mjs
+ _skip.mjs
