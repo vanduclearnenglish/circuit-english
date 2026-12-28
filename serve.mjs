@@ -1587,10 +1587,10 @@ function serveStatic(req, res) {
 function formatMongoError(error) {
   const msg = String(error?.message || error || "MongoDB connection failed");
   if (/alert number 80|tlsv1 alert internal error|IP that isn't whitelisted/i.test(msg)) {
-    return "MongoDB Atlas đang chặn IP của Vercel (SSL alert 80). Vào MongoDB Atlas -> Security -> Network Access -> Add IP Address -> Allow Access From Anywhere (0.0.0.0/0).";
+    return "MongoDB Atlas blocked Vercel's IP (SSL alert 80). Open MongoDB Atlas -> Network Access -> Add IP Address -> Allow Access From Anywhere (0.0.0.0/0).";
   }
   if (/bad auth|authentication failed/i.test(msg)) {
-    return "Sai mật khẩu hoặc username MongoDB (MONGODB_URI trên Vercel).";
+    return "Invalid MongoDB username or password (check MONGODB_URI on Vercel).";
   }
   return msg;
 }

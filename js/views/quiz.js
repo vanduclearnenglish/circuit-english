@@ -16,84 +16,84 @@ import { speak } from "../audio.js";
 export const PRACTICE_MODES = [
   {
     id: "mixed",
-    title: "Ôn tổng hợp (Smart Mix)",
-    badge: "Khuyên dùng",
-    level: "Đa dạng",
+    title: "Smart Mix",
+    badge: "Recommended",
+    level: "Mixed",
     levelTone: "clay",
     icon: "spark",
-    blurb: "Trộn nhiều dạng bài từ dễ đến khó: Đúng/Sai, Chọn nghĩa, Nghe, Ghép chữ cái & Gõ từ.",
+    blurb: "Blends easy warm-ups and active recall: True/False, Meaning, Letter Builder, Listening, Cloze & Spelling.",
   },
   {
     id: "match",
-    title: "Ghép cặp từ – nghĩa",
-    badge: "Dễ học",
-    level: "Dễ",
+    title: "Pair Match",
+    badge: "Warm-up",
+    level: "Easy",
     levelTone: "ok",
     icon: "layers",
-    blurb: "Chạm từ tiếng Anh (tự phát âm) rồi chạm nghĩa tiếng Việt tương ứng. Nhớ cực nhanh!",
+    blurb: "Tap an English word (auto-plays audio) then match its meaning. Fast, fun, and effortless to memorize.",
   },
   {
     id: "truefalse",
-    title: "Đúng hay Sai nhanh",
-    badge: "Khởi động",
-    level: "Dễ",
+    title: "Quick True / False",
+    badge: "Speed",
+    level: "Easy",
     levelTone: "ok",
     icon: "check",
-    blurb: "Xem 1 từ + 1 nghĩa và quyết định Đúng hoặc Sai trong tích tắc. Dễ vào nhịp học.",
+    blurb: "See one word and one meaning, then decide True or False in a split second.",
   },
   {
     id: "meaning",
-    title: "Chọn nghĩa tiếng Việt",
+    title: "Meaning Match",
     badge: "EN → VI",
-    level: "Dễ",
+    level: "Easy",
     levelTone: "ok",
     icon: "book",
-    blurb: "Nhìn và nghe từ tiếng Anh + IPA rồi chọn nghĩa đúng. Có nút gợi ý 50/50.",
+    blurb: "See and hear the English word with IPA, then pick the right meaning. Includes a 50/50 hint.",
   },
   {
     id: "scramble",
-    title: "Ghép chữ cái tạo từ",
-    badge: "Xếp chữ",
-    level: "Vừa",
+    title: "Letter Builder",
+    badge: "Tiles",
+    level: "Medium",
     levelTone: "sea",
     icon: "quiz",
-    blurb: "Nhìn nghĩa và chạm các ô chữ cái xáo trộn để xếp thành từ đúng. Dễ hơn gõ chính tả!",
+    blurb: "Tap shuffled letter tiles to build the English word from its meaning — easier than blank typing.",
   },
   {
     id: "reverse",
-    title: "Nhìn nghĩa chọn từ Anh",
+    title: "Word Recall",
     badge: "VI → EN",
-    level: "Vừa",
+    level: "Medium",
     levelTone: "sea",
     icon: "refresh",
-    blurb: "Đọc nghĩa tiếng Việt và nhận diện đúng từ tiếng Anh tương ứng.",
+    blurb: "Read the meaning and pick the matching English term. Includes a 50/50 hint.",
   },
   {
     id: "listen",
-    title: "Luyện nghe chọn nghĩa",
-    badge: "Nghe",
-    level: "Vừa",
+    title: "Listening",
+    badge: "Audio",
+    level: "Medium",
     levelTone: "sea",
     icon: "headphones",
-    blurb: "Tự động phát âm + có nút nghe chậm 0.7x để dễ nghe từng âm tiết rồi chọn nghĩa.",
+    blurb: "Audio plays automatically with a 0.7x Slow button so you can catch every syllable.",
   },
   {
     id: "cloze",
-    title: "Điền từ theo ngữ cảnh",
-    badge: "Ngữ cảnh",
-    level: "Vừa",
+    title: "Fill in the Blank",
+    badge: "Context",
+    level: "Medium",
     levelTone: "sea",
     icon: "chat",
-    blurb: "Điền đúng từ tiếng Anh vào câu ví dụ (hoặc gợi ý chữ cái đầu + nghĩa).",
+    blurb: "Complete the sentence in context (or use first-letter hints) by picking the right English word.",
   },
   {
     id: "spell",
-    title: "Gõ chính tả (có gợi ý)",
-    badge: "Gõ từ",
-    level: "Thử thách",
+    title: "Guided Spelling",
+    badge: "Typing",
+    level: "Challenge",
     levelTone: "gold",
     icon: "keyboard",
-    blurb: "Gõ từ tiếng Anh từ trí nhớ, có nút gợi ý từng chữ cái để không bao giờ bị bí.",
+    blurb: "Type the exact English word from memory, with step-by-step letter hints and slow audio whenever you need.",
   },
 ];
 
@@ -382,7 +382,6 @@ export function hintScrambleNextLetter() {
   const current = quiz?.questions[quiz.index];
   if (!current || current.type !== "scramble" || current.checked) return;
   const sc = current.scramble;
-  // Clear any wrong prefix first so the hint always guides to the right spelling
   let correctPrefixLen = 0;
   for (let i = 0; i < sc.pickedIds.length; i += 1) {
     const tile = sc.tiles.find((t) => t.id === sc.pickedIds[i]);
@@ -461,8 +460,8 @@ export function renderQuizHub() {
   const pool = practicePoolFor(scope);
   const dueCount = dueWords().length;
   const folders = [
-    { id: "all", title: `Tất cả thư mục (${DATA.words.length})` },
-    ...(dueCount > 0 ? [{ id: "due", title: `Cần ôn hôm nay (${dueCount})` }] : []),
+    { id: "all", title: `All folders (${DATA.words.length})` },
+    ...(dueCount > 0 ? [{ id: "due", title: `Due today (${dueCount})` }] : []),
     ...DATA.topics.map((t) => ({ id: t.id, title: `${t.title} (${wordsByTopic(t.id).length})` })),
   ];
 
@@ -471,9 +470,9 @@ export function renderQuizHub() {
     `
     <header class="page-head">
       <div>
-        <div class="kicker">Quiz Arena · 9 dạng bài</div>
-        <h2 class="page-title">Luyện tập từ vựng đa dạng</h2>
-        <p class="lead">Chọn thư mục và dạng bài phù hợp từ dễ đến nâng cao. Mọi câu trả lời tự động cập nhật tiến độ lên MongoDB.</p>
+        <div class="kicker">Quiz Arena · 9 modes</div>
+        <h2 class="page-title">Practice vocabulary your way</h2>
+        <p class="lead">Pick a folder and choose a mode from easy warm-ups to active recall. Every answer syncs to MongoDB.</p>
       </div>
     </header>
 
@@ -483,7 +482,7 @@ export function renderQuizHub() {
       <section class="card quiz-setup">
         <div class="setup-row">
           <div>
-            <div class="kicker">1. Chọn bộ từ</div>
+            <div class="kicker">1. Choose word set</div>
             <div class="quiz-folders">
               ${folders
                 .map(
@@ -495,13 +494,13 @@ export function renderQuizHub() {
             </div>
           </div>
           <div>
-            <div class="kicker">2. Số câu mỗi vòng</div>
+            <div class="kicker">2. Round length</div>
             <div class="quiz-folders">
               ${[
-                [5, "5 từ"],
-                [10, "10 từ"],
-                [20, "20 từ"],
-                [0, "Tất cả"],
+                [5, "5 words"],
+                [10, "10 words"],
+                [20, "20 words"],
+                [0, "All"],
               ]
                 .map(
                   ([n, label]) => `
@@ -532,17 +531,17 @@ export function renderQuizHub() {
 
       ${
         pool.length && pool.length < 2
-          ? `<p class="import-status">Cần ít nhất 2 từ trong thư mục để chơi các dạng chọn đáp án. Dạng Ghép chữ cái và Gõ chính tả chơi được ngay từ 1 từ.</p>`
+          ? `<p class="import-status">Add at least 2 words in this folder to unlock choice and matching modes. Letter Builder and Spelling work with 1 word.</p>`
           : ""
       }
     `
         : `
       <div class="empty empty--hero">
         <div class="empty-icon">${icons.quiz()}</div>
-        <h3>Chưa có từ vựng để làm quiz</h3>
-        <p class="lead">Hãy thêm từ hoặc upload file Excel/PDF trước để bắt đầu luyện tập.</p>
+        <h3>No vocabulary to quiz yet</h3>
+        <p class="lead">Add words or upload an Excel/PDF file first to start practicing.</p>
         <div class="row" style="justify-content:center; margin-top:16px">
-          <button class="primary" data-go="/vocab" type="button">Đi tới Vocabulary</button>
+          <button class="primary" data-go="/vocab" type="button">Go to Vocabulary</button>
         </div>
       </div>
     `
@@ -569,10 +568,10 @@ function renderMatchArena(quiz) {
     `
     <div class="quiz-wrap quiz-wrap--wide">
       <div class="flash-topbar">
-        <button class="ghost" data-go="/quiz" type="button">${icons.arrowLeft()} Thoát</button>
+        <button class="ghost" data-go="/quiz" type="button">${icons.arrowLeft()} Exit</button>
         <div class="row">
-          <span class="pill">Bảng ${quiz.roundIndex + 1}/${totalRounds}</span>
-          <span class="pill pill--ok">Đã ghép ${doneNow}/${quiz.totalPairs}</span>
+          <span class="pill">Board ${quiz.roundIndex + 1}/${totalRounds}</span>
+          <span class="pill pill--ok">Matched ${doneNow}/${quiz.totalPairs}</span>
           ${quiz.streak >= 2 ? `<span class="pill pill--flame">${icons.flame()} ${quiz.streak}</span>` : ""}
         </div>
       </div>
@@ -580,7 +579,7 @@ function renderMatchArena(quiz) {
       <div class="bar quiz-bar"><i class="bar--ok" style="width:${pct}%"></i></div>
 
       <div class="quiz">
-        <div class="kicker">Ghép cặp · Chạm 1 từ tiếng Anh rồi chạm nghĩa tiếng Việt</div>
+        <div class="kicker">Pair Match · Tap an English word, then tap its matching meaning</div>
         <div class="match-grid">
           <div class="match-col">
             <div class="match-col-head">English</div>
@@ -600,7 +599,7 @@ function renderMatchArena(quiz) {
           </div>
 
           <div class="match-col">
-            <div class="match-col-head">Nghĩa tiếng Việt</div>
+            <div class="match-col-head">Meaning</div>
             ${board.right
               .map((item) => {
                 const matched = board.matchedIds.includes(item.id);
@@ -628,11 +627,11 @@ function practicePrompt(question) {
 
   if (question.type === "truefalse") {
     return `
-      <div class="kicker">Đúng hay Sai?</div>
+      <div class="kicker">True or False?</div>
       <div class="tf-card">
         <div class="row" style="justify-content:center">
           <h2 class="quiz-prompt-title">${escapeHtml(word.en)}</h2>
-          ${speakButton(`data-speak="${escapeHtml(word.en)}" data-audio="${escapeHtml(audio)}"`, "Nghe phát âm (R)", "sm")}
+          ${speakButton(`data-speak="${escapeHtml(word.en)}" data-audio="${escapeHtml(audio)}"`, "Play pronunciation (R)", "sm")}
         </div>
         ${ipa ? `<div class="ipa-row" style="justify-content:center"><span class="ipa">${escapeHtml(ipa)}</span></div>` : ""}
         <div class="tf-equals">=</div>
@@ -643,13 +642,13 @@ function practicePrompt(question) {
 
   if (question.type === "scramble") {
     return `
-      <div class="kicker">Ghép các chữ cái thành từ tiếng Anh</div>
+      <div class="kicker">Build the English word from letter tiles</div>
       <h2 class="quiz-prompt-title">${escapeHtml(vietnameseMeaning(word))}</h2>
       <div class="row" style="margin-top:10px">
-        ${speakButton(`data-speak="${escapeHtml(word.en)}" data-audio="${escapeHtml(audio)}"`, "Nghe gợi ý (R)", "sm")}
+        ${speakButton(`data-speak="${escapeHtml(word.en)}" data-audio="${escapeHtml(audio)}"`, "Audio hint (R)", "sm")}
         ${
           !question.checked
-            ? `<button class="ghost btn--sm" data-scramble-hint="1" type="button">${icons.spark()} Gợi ý 1 chữ cái</button>`
+            ? `<button class="ghost btn--sm" data-scramble-hint="1" type="button">${icons.spark()} Hint next letter</button>`
             : ""
         }
       </div>
@@ -658,39 +657,39 @@ function practicePrompt(question) {
 
   if (question.type === "cloze") {
     return `
-      <div class="kicker">Điền từ đúng vào chỗ trống</div>
+      <div class="kicker">Fill in the blank</div>
       ${
         question.clozeText
           ? `<h2 class="quiz-prompt-title cloze-sentence">${escapeHtml(question.clozeText)}</h2>
-             <p class="muted" style="margin-top:6px">Nghĩa: <b>${escapeHtml(vietnameseMeaning(word))}</b></p>`
+             <p class="muted" style="margin-top:6px">Meaning: <b>${escapeHtml(vietnameseMeaning(word))}</b></p>`
           : `<h2 class="quiz-prompt-title">${escapeHtml(vietnameseMeaning(word))}</h2>
-             <p class="cloze-hint">Gợi ý: <code>${escapeHtml(letterMask(word, 1))}</code></p>`
+             <p class="cloze-hint">Hint: <code>${escapeHtml(letterMask(word, 1))}</code></p>`
       }
     `;
   }
 
   if (question.type === "reverse") {
     return `
-      <div class="kicker">Chọn từ tiếng Anh tương ứng</div>
+      <div class="kicker">Choose the matching English word</div>
       <h2 class="quiz-prompt-title">${escapeHtml(vietnameseMeaning(word))}</h2>
     `;
   }
 
   if (question.type === "spell") {
     return `
-      <div class="kicker">Gõ chính tả từ tiếng Anh</div>
+      <div class="kicker">Type the English word</div>
       <h2 class="quiz-prompt-title">${escapeHtml(vietnameseMeaning(word))}</h2>
       ${
         question.revealLetters > 0
-          ? `<p class="cloze-hint">Gợi ý: <code>${escapeHtml(letterMask(word, question.revealLetters))}</code></p>`
+          ? `<p class="cloze-hint">Hint: <code>${escapeHtml(letterMask(word, question.revealLetters))}</code></p>`
           : ""
       }
       <div class="row" style="margin-top:10px">
-        ${speakButton(`data-speak="${escapeHtml(word.en)}" data-audio="${escapeHtml(audio)}"`, "Nghe phát âm (R)", "sm")}
-        <button class="ghost btn--sm" data-speak-slow="${escapeHtml(word.en)}" type="button">Nghe chậm 0.7x</button>
+        ${speakButton(`data-speak="${escapeHtml(word.en)}" data-audio="${escapeHtml(audio)}"`, "Play pronunciation (R)", "sm")}
+        <button class="ghost btn--sm" data-speak-slow="${escapeHtml(word.en)}" type="button">Slow 0.7x</button>
         ${
           !question.checked
-            ? `<button class="ghost btn--sm" data-spell-hint="1" type="button">${icons.spark()} Gợi ý chữ cái</button>`
+            ? `<button class="ghost btn--sm" data-spell-hint="1" type="button">${icons.spark()} Reveal a letter</button>`
             : ""
         }
       </div>
@@ -699,20 +698,20 @@ function practicePrompt(question) {
 
   if (question.type === "listen") {
     return `
-      <div class="kicker">Nghe phát âm rồi chọn nghĩa đúng</div>
+      <div class="kicker">Listen carefully, then choose the meaning</div>
       <div class="listen-stage">
-        ${speakButton(`data-speak="${escapeHtml(word.en)}" data-audio="${escapeHtml(audio)}"`, "Nghe lại (R)")}
-        <button class="ghost btn--sm" data-speak-slow="${escapeHtml(word.en)}" type="button">${icons.headphones()} Nghe chậm 0.7x</button>
-        <span class="muted">Phím <kbd>R</kbd> để nghe lại</span>
+        ${speakButton(`data-speak="${escapeHtml(word.en)}" data-audio="${escapeHtml(audio)}"`, "Replay pronunciation (R)")}
+        <button class="ghost btn--sm" data-speak-slow="${escapeHtml(word.en)}" type="button">${icons.headphones()} Slow 0.7x</button>
+        <span class="muted">Press <kbd>R</kbd> to replay</span>
       </div>
     `;
   }
 
   return `
-    <div class="kicker">Chọn nghĩa tiếng Việt đúng</div>
+    <div class="kicker">Choose the correct meaning</div>
     <div class="row" style="margin-top:6px">
       <h2 class="quiz-prompt-title">${escapeHtml(word.en)}</h2>
-      ${speakButton(`data-speak="${escapeHtml(word.en)}" data-audio="${escapeHtml(audio)}"`, "Nghe phát âm (R)", "sm")}
+      ${speakButton(`data-speak="${escapeHtml(word.en)}" data-audio="${escapeHtml(audio)}"`, "Play pronunciation (R)", "sm")}
     </div>
     ${ipa ? `<div class="ipa-row"><span class="ipa">${escapeHtml(ipa)}</span></div>` : ""}
   `;
@@ -732,8 +731,8 @@ function practiceFeedback(question) {
   return `
     <div class="quiz-feedback ${question.correct ? "ok-feedback" : "bad-feedback"}">
       <div class="quiz-feedback-head">
-        <strong>${question.correct ? `${icons.check()} Chính xác!` : `${icons.close()} Chưa đúng rồi`}</strong>
-        ${speakButton(`data-speak="${escapeHtml(word.en)}" data-audio="${escapeHtml(audio)}"`, "Nghe phát âm", "sm")}
+        <strong>${question.correct ? `${icons.check()} Correct!` : `${icons.close()} Not quite`}</strong>
+        ${speakButton(`data-speak="${escapeHtml(word.en)}" data-audio="${escapeHtml(audio)}"`, "Play pronunciation", "sm")}
       </div>
       <div class="quiz-feedback-word">
         <b>${escapeHtml(word.en)}</b>
@@ -752,18 +751,18 @@ function renderQuizComplete(quiz, total) {
     "quiz",
     `
     <div class="done-card quiz-result">
-      <div class="kicker">Hoàn thành vòng luyện · ${escapeHtml(topicTitle(quiz.scope))}</div>
+      <div class="kicker">Round complete · ${escapeHtml(topicTitle(quiz.scope))}</div>
       <div class="result-stats">
         <div class="result-big">${Math.min(quiz.score, total)}/${total}</div>
         <div class="result-pills">
-          <span class="pill ${accuracy >= 80 ? "pill--ok" : ""}">${accuracy}% chính xác</span>
+          <span class="pill ${accuracy >= 80 ? "pill--ok" : ""}">${accuracy}% accuracy</span>
           <span class="pill">+${quiz.xpEarned} XP</span>
         </div>
       </div>
       <p class="lead">${
         missed.length
-          ? `Xem lại ${missed.length} từ làm sai bên dưới rồi luyện lại ngay cho thuộc hẳn nhé.`
-          : "Xuất sắc! Bạn trả lời đúng sạch không trượt từ nào."
+          ? `Review the ${missed.length} missed word${missed.length === 1 ? "" : "s"} below, then retry them right away.`
+          : "Flawless round! Every single word answered correctly."
       }</p>
 
       ${
@@ -776,7 +775,7 @@ function renderQuizComplete(quiz, total) {
             <article class="card word-card">
               <div class="word-card-head">
                 <strong class="word-card-term">${escapeHtml(word.en)}</strong>
-                ${speakButton(`data-speak="${escapeHtml(word.en)}" data-audio="${escapeHtml(pronunciationAudio(word))}"`, "Nghe phát âm", "sm")}
+                ${speakButton(`data-speak="${escapeHtml(word.en)}" data-audio="${escapeHtml(pronunciationAudio(word))}"`, "Play pronunciation", "sm")}
               </div>
               ${ipaText(word) ? `<div class="ipa-row"><span class="ipa">${escapeHtml(ipaText(word))}</span></div>` : ""}
               <p class="vi-meaning">${escapeHtml(vietnameseMeaning(word))}</p>
@@ -790,9 +789,9 @@ function renderQuizComplete(quiz, total) {
       }
 
       <div class="row" style="margin-top:20px">
-        ${missed.length ? `<button class="primary" data-retry-missed="1" type="button">${icons.refresh()} Ôn lại ${missed.length} từ sai</button>` : ""}
-        <button class="${missed.length ? "ghost" : "primary"}" data-restart-practice="1" type="button">Chơi vòng mới</button>
-        <button class="ghost" data-go="/quiz" type="button">Đổi dạng bài khác</button>
+        ${missed.length ? `<button class="primary" data-retry-missed="1" type="button">${icons.refresh()} Retry ${missed.length} missed</button>` : ""}
+        <button class="${missed.length ? "ghost" : "primary"}" data-restart-practice="1" type="button">New round</button>
+        <button class="ghost" data-go="/quiz" type="button">Change mode</button>
       </div>
     </div>
   `
@@ -841,9 +840,9 @@ export function renderPractice(mode, scope) {
       "quiz",
       `
       <div class="done-card">
-        <h2 class="page-title">Chưa có từ cho bài này</h2>
-        <p class="lead">Hãy thêm từ vựng vào thư mục trước hoặc chọn thư mục khác.</p>
-        <button class="primary" data-go="/quiz" type="button" style="margin-top:16px">Quay lại Quiz Arena</button>
+        <h2 class="page-title">No words available</h2>
+        <p class="lead">Add vocabulary to this folder first, or choose another folder.</p>
+        <button class="primary" data-go="/quiz" type="button" style="margin-top:16px">Back to Quiz Arena</button>
       </div>
     `
     );
@@ -887,10 +886,10 @@ export function renderPractice(mode, scope) {
     interactionHtml = `
       <div class="tf-actions">
         <button class="${pickTrueCls}" data-tf-pick="true" type="button" ${answered ? "disabled" : ""}>
-          ${icons.check()} <span>Đúng</span> <kbd>1</kbd>
+          ${icons.check()} <span>True</span> <kbd>1</kbd>
         </button>
         <button class="${pickFalseCls}" data-tf-pick="false" type="button" ${answered ? "disabled" : ""}>
-          ${icons.close()} <span>Sai</span> <kbd>2</kbd>
+          ${icons.close()} <span>False</span> <kbd>2</kbd>
         </button>
       </div>
     `;
@@ -899,15 +898,15 @@ export function renderPractice(mode, scope) {
   } else if (current.type === "spell") {
     interactionHtml = `
       <form class="spell-form" data-practice-spell="1">
-        <input id="practice-spell" type="text" autocomplete="off" spellcheck="false" value="${escapeHtml(current.typed)}" ${current.checked ? "disabled" : ""} placeholder="Gõ từ tiếng Anh rồi nhấn Enter..." />
-        ${current.checked ? "" : `<button class="primary" type="submit">Kiểm tra</button>`}
+        <input id="practice-spell" type="text" autocomplete="off" spellcheck="false" value="${escapeHtml(current.typed)}" ${current.checked ? "disabled" : ""} placeholder="Type the English word and press Enter..." />
+        ${current.checked ? "" : `<button class="primary" type="submit">Check spelling</button>`}
       </form>
     `;
   } else {
     interactionHtml = `
       ${
         canFiftyFifty
-          ? `<div class="hint-bar"><button class="ghost btn--sm" data-fifty-fifty="1" type="button">${icons.spark()} Gợi ý 50/50 (bỏ 2 đáp án sai)</button></div>`
+          ? `<div class="hint-bar"><button class="ghost btn--sm" data-fifty-fifty="1" type="button">${icons.spark()} 50/50 hint (remove 2 wrong choices)</button></div>`
           : ""
       }
       <div class="choices">
@@ -936,10 +935,10 @@ export function renderPractice(mode, scope) {
     `
     <div class="quiz-wrap">
       <div class="flash-topbar">
-        <button class="ghost" data-go="/quiz" type="button">${icons.arrowLeft()} Thoát</button>
+        <button class="ghost" data-go="/quiz" type="button">${icons.arrowLeft()} Exit</button>
         <div class="row">
-          <span class="pill">Câu ${quiz.index + 1}/${quiz.questions.length}</span>
-          <span class="pill pill--ok">Điểm ${quiz.score}</span>
+          <span class="pill">Q ${quiz.index + 1}/${quiz.questions.length}</span>
+          <span class="pill pill--ok">Score ${quiz.score}</span>
           ${quiz.streak >= 2 ? `<span class="pill pill--flame">${icons.flame()} ${quiz.streak}</span>` : ""}
         </div>
       </div>
@@ -955,21 +954,21 @@ export function renderPractice(mode, scope) {
             ? `
           ${practiceFeedback(current)}
           <button class="primary quiz-next-btn" data-next-practice="1" type="button">
-            ${quiz.index + 1 === quiz.questions.length ? "Xem kết quả" : "Câu tiếp theo"} ${icons.arrowRight()}
+            ${quiz.index + 1 === quiz.questions.length ? "See results" : "Next question"} ${icons.arrowRight()}
           </button>
         `
             : ""
         }
       </div>
 
-      <p class="shortcut-hint">Phím tắt: ${
+      <p class="shortcut-hint">Shortcuts: ${
         current.type === "truefalse"
-          ? "<kbd>1</kbd> Đúng · <kbd>2</kbd> Sai · <kbd>Enter</kbd> Tiếp · <kbd>R</kbd> Nghe lại"
+          ? "<kbd>1</kbd> True · <kbd>2</kbd> False · <kbd>Enter</kbd> Next · <kbd>R</kbd> Replay audio"
           : current.type === "spell"
-          ? "<kbd>Enter</kbd> Kiểm tra / Tiếp · <kbd>R</kbd> Nghe lại"
+          ? "<kbd>Enter</kbd> Check / Next · <kbd>R</kbd> Replay audio"
           : current.type === "scramble"
-          ? "Chạm ô chữ cái để ghép · <kbd>Enter</kbd> Tiếp · <kbd>R</kbd> Nghe lại"
-          : "<kbd>1</kbd>–<kbd>4</kbd> Chọn · <kbd>Enter</kbd> Tiếp · <kbd>R</kbd> Nghe lại"
+          ? "Tap letter tiles to build the word · <kbd>Enter</kbd> Next · <kbd>R</kbd> Replay audio"
+          : "<kbd>1</kbd>–<kbd>4</kbd> Choose · <kbd>Enter</kbd> Next · <kbd>R</kbd> Replay audio"
       }</p>
     </div>
   `

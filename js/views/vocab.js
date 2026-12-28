@@ -154,11 +154,11 @@ export function renderVocab() {
         <div class="upload-banner-head">
           <div class="upload-banner-title">
             <span class="upload-ico upload-ico--bad">${icons.cloudOff()}</span>
-            <strong>Chưa kết nối được MongoDB</strong>
+            <strong>MongoDB not connected</strong>
           </div>
-          <button class="primary btn--sm" data-sync-now="1" type="button">${icons.refresh()} Thử kết nối lại</button>
+          <button class="primary btn--sm" data-sync-now="1" type="button">${icons.refresh()} Retry connection</button>
         </div>
-        <p class="upload-banner-detail">${escapeHtml(store.cloud.error || "Không kết nối được cơ sở dữ liệu MongoDB.")}</p>
+        <p class="upload-banner-detail">${escapeHtml(store.cloud.error || "Could not connect to MongoDB database.")}</p>
       </div>
     `
     : "";

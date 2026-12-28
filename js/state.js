@@ -831,7 +831,7 @@ async function commitImportedRows(rows, notesFor, folder, uploadMeta = null) {
   const baseNote = notesFor({ added: added.length, skipped, duplicates, generated, savedToDb });
   store.ui.importStatus = savedToDb
     ? `${baseNote} Saved to MongoDB.`
-    : `${baseNote} Chưa lưu được lên MongoDB: ${dbError}`;
+    : `${baseNote} Could not save to MongoDB: ${dbError}`;
   store.ui.uploadProgress = savedToDb
     ? {
         state: "done",
@@ -853,8 +853,8 @@ async function commitImportedRows(rows, notesFor, folder, uploadMeta = null) {
       };
   notify(
     savedToDb
-      ? `Upload xong! Đã lưu ${added.length} từ lên MongoDB.`
-      : `Lỗi lưu MongoDB: ${dbError}`,
+      ? `Upload complete! Saved ${added.length} words to MongoDB.`
+      : `MongoDB save failed: ${dbError}`,
     savedToDb ? "ok" : "bad"
   );
 }
