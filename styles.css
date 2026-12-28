@@ -500,6 +500,7 @@ input:focus-visible {
 .bar i.bar--clay { background: var(--clay); }
 .bar i.bar--sea { background: var(--sea); }
 .bar i.bar--gold { background: var(--gold); }
+.bar i.bar--ok { background: var(--ok); }
 
 /* Tags & Pills */
 .tag,
@@ -1537,6 +1538,280 @@ kbd {
   margin: 18px 0;
 }
 
+/* Diverse Quiz Modes */
+.quiz-wrap--wide {
+  max-width: 880px;
+}
+
+.hint-bar {
+  margin-top: 14px;
+}
+
+.choice.is-eliminated {
+  opacity: 0.34;
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+/* True / False */
+.tf-card {
+  margin-top: 14px;
+  padding: 24px 20px;
+  border-radius: 18px;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  text-align: center;
+}
+
+.tf-equals {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin: 8px 0;
+}
+
+.tf-meaning {
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.tf-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.tf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+  font-weight: 700;
+  font-size: 1.02rem;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.tf-btn--true:not(:disabled):hover {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.tf-btn--false:not(:disabled):hover {
+  border-color: var(--bad);
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+.tf-btn.correct {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: #fff;
+}
+
+.tf-btn.correct kbd,
+.tf-btn.wrong kbd {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: transparent;
+  color: #fff;
+}
+
+.tf-btn.wrong {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: #fff;
+}
+
+/* Pair Match Board */
+.match-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.match-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.match-col-head {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  padding-left: 4px;
+}
+
+.match-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  min-height: 64px;
+  padding: 12px 15px;
+  border-radius: 15px;
+  border: 1.5px solid var(--line);
+  background: var(--paper-2);
+  text-align: left;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, opacity 0.2s ease;
+}
+
+.match-tile:not(:disabled):hover {
+  border-color: var(--clay);
+  transform: translateY(-1px);
+}
+
+.match-word {
+  font-family: Fraunces, Georgia, serif;
+  font-size: 1.08rem;
+  font-weight: 600;
+}
+
+.match-ipa {
+  font-family: "Noto Sans", "Segoe UI", sans-serif;
+  font-size: 0.8rem;
+  color: var(--sea);
+}
+
+.match-tile--vi {
+  font-weight: 500;
+  font-size: 0.94rem;
+}
+
+.match-tile.is-selected {
+  border-color: var(--clay);
+  background: var(--clay-soft);
+  box-shadow: 0 0 0 3px var(--clay-soft);
+}
+
+.match-tile.is-matched {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
+  opacity: 0.55;
+  cursor: default;
+}
+
+.match-tile.is-wrong {
+  border-color: var(--bad);
+  background: var(--bad-soft);
+  animation: shake 0.32s ease;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+
+/* Letter Builder (Scramble) */
+.scramble-area {
+  margin-top: 20px;
+  display: grid;
+  gap: 18px;
+}
+
+.letter-slots,
+.letter-bank {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.letter-slot {
+  min-width: 40px;
+  height: 46px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 2px dashed var(--line-strong);
+  background: var(--paper-soft);
+  font-family: Fraunces, Georgia, serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-transform: lowercase;
+  display: grid;
+  place-items: center;
+  transition: all 0.14s ease;
+}
+
+.letter-slot.is-filled {
+  border-style: solid;
+  border-color: var(--clay);
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+.letter-slot.is-ok {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.letter-slot.is-bad {
+  border-color: var(--bad);
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+.letter-tile {
+  min-width: 42px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper-2);
+  box-shadow: var(--shadow-sm);
+  font-family: Fraunces, Georgia, serif;
+  font-size: 1.18rem;
+  font-weight: 600;
+  transition: transform 0.12s ease, opacity 0.14s ease, border-color 0.12s ease;
+}
+
+.letter-tile:not(:disabled):hover {
+  border-color: var(--clay);
+  transform: translateY(-2px);
+}
+
+.letter-tile.is-used {
+  opacity: 0.25;
+  transform: scale(0.92);
+  cursor: default;
+}
+
+/* Cloze & Spelling Hint */
+.cloze-sentence {
+  font-size: clamp(1.25rem, 2.4vw, 1.65rem);
+  line-height: 1.45;
+}
+
+.cloze-hint {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+
+.cloze-hint code {
+  background: var(--paper-soft);
+  border: 1px solid var(--line);
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 1.05rem;
+  letter-spacing: 0.08em;
+  color: var(--sea);
+  font-weight: 700;
+}
+
 /* Grammar & Lessons */
 .progress-inline {
   display: flex;
@@ -2086,6 +2361,30 @@ kbd {
 
   .spell-form {
     flex-direction: column;
+  }
+
+  .match-grid {
+    gap: 10px;
+  }
+
+  .match-tile {
+    min-height: 54px;
+    padding: 10px 11px;
+  }
+
+  .match-word {
+    font-size: 0.96rem;
+  }
+
+  .match-tile--vi {
+    font-size: 0.85rem;
+  }
+
+  .letter-slot,
+  .letter-tile {
+    min-width: 34px;
+    height: 40px;
+    font-size: 1.05rem;
   }
 
   .toast-root {

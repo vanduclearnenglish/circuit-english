@@ -47,6 +47,12 @@ import {
   startPractice,
   markPractice,
   autoPlayIfListen,
+  applyFiftyFiftyHint,
+  applySpellHint,
+  pickScrambleTile,
+  removeScrambleSlot,
+  hintScrambleNextLetter,
+  handleMatchPick,
 } from "./views/quiz.js";
 import {
   renderGrammar,
@@ -220,6 +226,14 @@ function handleAppClick(event) {
   if (speakBtn) {
     event.stopPropagation();
     speak(speakBtn.dataset.speak, speakBtn.dataset.audio || "");
+    return;
+  }
+
+  // Slow speech (0.7x)
+  const slowSpeakBtn = target.closest("[data-speak-slow]");
+  if (slowSpeakBtn) {
+    event.stopPropagation();
+    speak(slowSpeakBtn.dataset.speakSlow, "", { rate: 0.68 });
     return;
   }
 
@@ -482,6 +496,76 @@ function handleAppClick(event) {
     render();
     return;
   }
+  const tfPickBtn = target.closest("[data-tf-pick]");
+  if (tfPickBtn) {
+    const quiz = store.ui.practice;
+    const current = quiz?.questions[quiz.index];
+    if (!current || current.type !== "truefalse" || current.picked !== null) return;
+    const picked = tfPickBtn.dataset.tfPick === "true";
+    current.picked = picked;
+    markPractice(picked === current.isTrue);
+    render();
+    return;
+  }
+  if (target.closest("[data-fifty-fifty]")) {
+    applyFiftyFiftyHint();
+    render();
+    return;
+  }
+  if (target.closest("[data-spell-hint]")) {
+    applySpellHint();
+    render();
+    return;
+  }
+  const scrambleTileBtn = target.closest("[data-scramble-tile]");
+  if (scrambleTileBtn) {
+    pickScrambleTile(Number(scrambleTileBtn.dataset.scrambleTile));
+    render();
+    return;
+  }
+  const scrambleRemoveBtn = target.closest("[data-scramble-remove]");
+  if (scrambleRemoveBtn) {
+    removeScrambleSlot(Number(scrambleRemoveBtn.dataset.scrambleRemove));
+    render();
+    return;
+  }
+  if (target.closest("[data-scramble-hint]")) {
+    hintScrambleNextLetter();
+    render();
+    return;
+  }
+  const matchLeftBtn = target.closest("[data-match-left]");
+  if (matchLeftBtn) {
+    const res = handleMatchPick("left", matchLeftBtn.dataset.matchLeft);
+    if (res.changed) {
+      render();
+      if (res.boardComplete) {
+        setTimeout(() => {
+          if (store.ui.practice?.mode === "match") {
+            store.ui.practice.roundIndex += 1;
+            render();
+          }
+        }, 420);
+      }
+    }
+    return;
+  }
+  const matchRightBtn = target.closest("[data-match-right]");
+  if (matchRightBtn) {
+    const res = handleMatchPick("right", matchRightBtn.dataset.matchRight);
+    if (res.changed) {
+      render();
+      if (res.boardComplete) {
+        setTimeout(() => {
+          if (store.ui.practice?.mode === "match") {
+            store.ui.practice.roundIndex += 1;
+            render();
+          }
+        }, 420);
+      }
+    }
+    return;
+  }
   if (target.closest("[data-next-practice]")) {
     advancePracticeNext();
     return;
@@ -698,9 +782,9 @@ function handleGlobalKeydown(event) {
     route.name === "spell"
   ) {
     const quiz = store.ui.practice;
-    if (!quiz || quiz.index >= quiz.questions.length) return;
+    if (!quiz || quiz.mode === "match" || quiz.index >= quiz.questions.length) return;
     const current = quiz.questions[quiz.index];
-    const answered = current.type === "spell" ? current.checked : current.picked !== null;
+    const answered = current.checked || current.picked !== null;
 
     if (event.key === "Enter" && answered) {
       event.preventDefault();
@@ -713,9 +797,16 @@ function handleGlobalKeydown(event) {
         speak(current.word.en, pronunciationAudio(current.word));
         return;
       }
-      if (!answered && current.type !== "spell" && ["1", "2", "3", "4"].includes(event.key)) {
+      if (!answered && current.type === "truefalse" && (event.key === "1" || event.key === "2")) {
+        const picked = event.key === "1";
+        current.picked = picked;
+        markPractice(picked === current.isTrue);
+        render();
+        return;
+      }
+      if (!answered && Array.isArray(current.choices) && ["1", "2", "3", "4"].includes(event.key)) {
         const idx = Number(event.key) - 1;
-        if (idx < current.choices.length) {
+        if (idx < current.choices.length && !current.eliminated?.includes(idx)) {
           current.picked = idx;
           markPractice(current.choices[idx].id === current.word.id);
           render();
